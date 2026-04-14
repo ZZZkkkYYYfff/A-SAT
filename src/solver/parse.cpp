@@ -52,7 +52,7 @@ bool is_xor_output(aiger* aig, aiger_and &gate, int &lit0, int &lit1, int &unuse
     if(INDEX(gate.rhs0) < 0 || INDEX(gate.rhs1) < 0) return false;
     // 两个输入必须都是 NOT
     if(!aiger_sign(gate.rhs0) || !aiger_sign(gate.rhs1)) return false;
-    
+
     aiger_and &g0 = aig->ands[INDEX(gate.rhs0)];
     aiger_and &g1 = aig->ands[INDEX(gate.rhs1)];
 
@@ -98,19 +98,72 @@ bool is_xor_output(aiger* aig, aiger_and &gate, int &lit0, int &lit1, int &unuse
 }
 
 void CSat::parse_aig(const char *filename) {
+    printf("c Parsing file: %s\n", filename);
+     // 详细检查文件内容
+    FILE* debug_file = fopen(filename, "rb");
+    if (debug_file) {
+        unsigned char buffer[100];
+        size_t bytes_read = fread(buffer, 1, 100, debug_file);
+        fclose(debug_file);
+
+        printf("c File size: %d bytes\n", bytes_read);
+        printf("c First 20 bytes (hex): ");
+        for (size_t i = 0; i < bytes_read && i < 20; i++) {
+            printf("%02X ", buffer[i]);
+        }
+        printf("\n");
+
+        printf("c First 20 bytes (ASCII): ");
+        for (size_t i = 0; i < bytes_read && i < 20; i++) {
+            if (buffer[i] >= 32 && buffer[i] < 127)
+                printf("%c", buffer[i]);
+            else if (buffer[i] == 10)
+                printf("\\n");
+            else if (buffer[i] == 13)
+                printf("\\r");
+            else
+                printf(".");
+        }
+        printf("\n");
+
+        // 检查是否是二进制AIG格式
+        if (bytes_read >= 8 && buffer[0] == 0 && buffer[1] == 0 &&
+            buffer[2] == 0 && buffer[3] == 0 && buffer[4] == 0 &&
+            buffer[5] == 0 && buffer[6] == 0 && buffer[7] == 0) {
+            printf("c This appears to be a binary AIG file\n");
+        }
+    } else {
+        printf("c ERROR: Cannot open file for debugging\n");
+    }
 
     aiger *aig = aiger_init();
 
     // read aiger
     FILE* file = fopen(filename, "r");
-    aiger_read_from_file(aig, file);
+    if (!file) {
+        printf("c ERROR: Cannot open file %s\n", filename);
+        exit(1);
+    }
+    const char *error = aiger_read_from_file(aig, file);
     fclose(file);
+
+    if (error) {
+        printf("c ERROR reading AIG file: %s\n", error);
+        aiger_reset(aig);
+        exit(1);
+    }
+
+    printf("c AIG loaded successfully\n");
+    printf("c Inputs: %d, Outputs: %d, ANDs: %d, Latches: %d\n",
+           aig->num_inputs, aig->num_outputs, aig->num_ands, aig->num_latches);
 
     num_vars = aig->num_inputs + aig->num_ands;
     num_inputs = aig->num_inputs;
     num_outputs = aig->num_outputs;
     num_ands = 0;
     num_xors = 0;
+
+    printf("c num_vars calculated: %d\n", num_vars);
 
     std::unordered_set<int> unused_vars;
 
@@ -125,7 +178,8 @@ void CSat::parse_aig(const char *filename) {
         int is_output = 0;
     };
 
-    XAGate *gates = new XAGate[num_vars + 1];
+    //XAGate *gates = new XAGate[num_vars + 1];
+    std::vector<XAGate> gates(num_vars + 1);
 
     // 加载进内部数据结构
     for(int i=0; i<aig->num_ands; i++) {
@@ -187,7 +241,7 @@ void CSat::parse_aig(const char *filename) {
     int __id = 0;
 
     #define ID(var) (id_map.count(var) ? id_map[var] : (id_map[var] = ++__id))
-    #define LIT(l) ( ID(aiger_lit2var(l)) * 2 + (l & 1) )
+    #define AIGER_LIT(l) ( ID(aiger_lit2var(l)) * 2 + (l & 1) )
 
     // 优先排列输入
     for(int i=1; i<=num_inputs; i++) {
@@ -221,15 +275,15 @@ void CSat::parse_aig(const char *filename) {
             var.type = AND;
         }
 
-        var.fanin_lits.push(LIT(gates[id].fanin_lit0));
-        var.fanin_lits.push(LIT(gates[id].fanin_lit1));
+        var.fanin_lits.push(AIGER_LIT(gates[id].fanin_lit0));
+        var.fanin_lits.push(AIGER_LIT(gates[id].fanin_lit1));
     }
 
     for(int i=0; i<num_outputs; i++) {
         int out_lit = aig->outputs[i].lit;
         Variable &var = VAR(ID(aiger_lit2var(out_lit)));
         var.is_output = 1;
-        outputs.push(LIT(out_lit));
+        outputs.push(AIGER_LIT(out_lit));
     }
 
     num_inputs = inputs.size();
@@ -237,11 +291,11 @@ void CSat::parse_aig(const char *filename) {
     printf("c num_vars: %d num_ands: %d num_xors: %d num_inputs: %d\n", num_vars, num_ands, num_xors, num_inputs);
 
     assert(num_vars == num_ands + num_xors + num_inputs);
-    
+
     #undef LIT
     #undef ID
 
-    delete []gates;
+    //delete []gates;
 
     // show_circuit();
 
@@ -262,7 +316,10 @@ void CSat::show_circuit() {
         if(var.is_delete) continue;
         // if(i != 231) continue;
         printf("( %3d,jf=%d ) %d", i, is_jreason(i) && is_jnode(i), var.out);
-        printf(" = %s(%d,level=%d) (", gate_type[var.type].c_str(), value[var.out], assigned[i].level);
+        // 修复这里：使用 gate_type_str 而不是 gate_type
+        printf(" = %s(%d,level=%d) (",
+               gate_type_str[var.type].c_str(), // 修改这行
+               value[var.out], assigned[i].level);
         for(int i=0; i<var.fanin_lits.size()-1; i++) {
             int fanin_lit = var.fanin_lits[i];
             printf(" %d(%d,level=%d),", fanin_lit, value[fanin_lit], assigned[fanin_lit/2].level);

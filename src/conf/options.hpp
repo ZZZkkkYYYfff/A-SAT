@@ -17,7 +17,9 @@ public:
     PARA( branchMode       , int    , 'b'  , false,  1      , 0   , 2      , "0 for vmtf, 1 for VSIDS, 2 for JFRONTIER") \
     PARA( max_lut_input    , int    , 'l'  , false,  7      , 2   , 10     , "LUT input limit") \
     PARA( enable_elim      , int    , 'e'  , false,  1      , 0   , 1     , "enable elimination") \
-    PARA( enable_xvsids    , int    , 'x'  , false,  1      , 0   , 1     , "enable xor bump for VSIDS")
+    PARA( enable_xvsids    , int    , 'x'  , false,  1      , 0   , 1     , "enable xor bump for VSIDS") \
+    PARA( enable_gate_aware, int    , 'g'  , false,  1      , 0   , 1     , "enable gate-aware adaptive bumping") \
+    PARA( gate_aware_mode  , int    , 'm'  , false,  0      , 0   , 2     , "0=auto,1=force arithmetic,2=force control")
 
 #define STR_PARAS \
     STR_PARA( instance   , 'i'   ,  true    , "" , ".aig/.aag format instance") \
@@ -25,7 +27,7 @@ public:
 
 #define PARA(N, T, S, M, D, L, H, C) \
     T N = D;
-    PARAS 
+    PARAS
 #undef PARA
 
 #define STR_PARA(N, S, M, D, C) \

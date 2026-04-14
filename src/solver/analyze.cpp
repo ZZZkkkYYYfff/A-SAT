@@ -20,7 +20,7 @@ int CSat::analyze(int &lbd,int &cipher_cnt)
     // printf("resolve_lit: %d ->", resolve_lit);
     // for (int r = 0; r < conflict.size(); r++) printf("%d ", conflict[r]);
     // puts("0");
-    
+
     for (int i = 0; i < conflict.size(); i++)
     {
       int var = lit2pvar(conflict[i]);
@@ -59,7 +59,7 @@ int CSat::analyze(int &lbd,int &cipher_cnt)
       conflict.push(notlit(reason.first));
     }
     else if(reason.second == -4)
-    { 
+    {
       // watches imply
       CRef cref = reason.first;
       Clause& cls = clauseDB[cref];
@@ -90,7 +90,7 @@ int CSat::analyze(int &lbd,int &cipher_cnt)
     learn[max_id] = learn[1], learn[1] = tmp,
     backtrack_level = assigned[lit2pvar(tmp)].level;
   }
-  
+
   for (int i = 0; i < bump.size(); i++)
   {
     // double coeff = 0.5;
@@ -99,10 +99,48 @@ int CSat::analyze(int &lbd,int &cipher_cnt)
       bump_var(bump[i], 1);
     }
 
-    if(branchMode == BranchMode::VSIDS && OPT(enable_xvsids)) {
-      for(int nb : VAR(bump[i]).neighbors) {
-        bump_var(nb, 0.5);
-      }
+    // ========== 策略选择 ==========
+    if(branchMode == BranchMode::VSIDS) {
+        if(using_xvsids) {
+            // 算术电路：使用原始的XVSIDS（只收集XOR邻居，固定0.5系数）
+            for(int nb : VAR(bump[i]).neighbors) {
+                bump_var(nb, 0.5); // 论文中XVSIDS策略修改变量分数提升机制
+            }
+        }
+        else if(using_gate_aware) {
+            // 非算术电路：使用门类型感知系统
+            Variable &v = VAR(bump[i]);
+            int var_type = v.type;
+            double base_factor = gate_bumping.get_factor(var_type);
+
+            // 为重要变量增加额外权重
+            double importance_multiplier = 1.0;
+            if (v.is_output) importance_multiplier *= 1.5;
+            if (v.fanout_vars.size() > 5) importance_multiplier *= 1.2;
+
+            // 遍历所有邻居
+            for (int nb : v.neighbors) {
+                if (VAR(nb).is_delete) continue;
+
+                int nb_type = VAR(nb).type;
+                double factor = gate_bumping.get_factor(nb_type);
+
+                // 根据邻居类型和连接强度调整
+                if (nb_type == var_type) {
+                    // 同类型邻居，增强影响
+                    factor *= 1.3;
+                }
+
+                // 应用重要性乘数
+                factor *= importance_multiplier;
+
+                // 限制因子范围
+                factor = std::max(0.05, std::min(1.0, factor));
+
+                // 应用bump
+                bump_var(nb, factor * base_factor);
+            }
+        }
     }
   }
 

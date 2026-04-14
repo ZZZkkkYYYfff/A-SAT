@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <cassert>
 #include <vector>
 
@@ -17,10 +18,10 @@ int& operator [] (int index) {
 Clause(int size) : lbd(0), activity(0.0), is_deleted(0), id(-1), learn(0), size(size), vref(0) {}
 
 bool find_lit_swap_first(int lit) {
-    for(int i=0; i<size; i++) { 
+    for(int i=0; i<size; i++) {
         if(data[i] == lit) {
             std::swap(data[i], data[0]);
-            return true; 
+            return true;
         }
     }
     return false;

@@ -14,39 +14,99 @@ void CSat::initVsidsMode() {
         var_activity[i] = gate_activity[i] = 0;
     }
 
-    	int _xors = 0;
-      int _all = 0;
+    // 分析电路特征（如果还没分析）
+    if (!features_analyzed) {
+        analyze_circuit_features();
+    }
 
-      for(int i=num_inputs+1; i<=num_vars; i++) {
-        Variable &var = VAR(i);
-        if(var.is_delete) continue;
+    int _xors = 0;
+    int _all = 0;
 
-        int is_xor = 0;
+    // ========== 根据策略选择邻居收集方式 ==========
+    if (using_xvsids) {
+        // 算术电路模式：只收集XOR邻居（原始XVSIDS）
+        printf("c XVSIDS mode: collecting XOR neighbors only\n");
 
-        if(var.type == XOR) is_xor = 1;
-        // if(var.fanout_vars.size() == 0) continue;
-        for(int fanin_lit : var.fanin_lits) {
-          Variable &fanin_var = VAR(lit2pvar(fanin_lit));
-          if(fanin_var.type == XOR) {
-            var.neighbors.push(lit2pvar(fanin_lit));
-            is_xor++;
-          }
+        for(int i=num_inputs+1; i<=num_vars; i++) {
+            Variable &var = VAR(i);
+            if(var.is_delete) continue;
+
+            int is_xor = 0;
+            var.neighbors.clear();  // 清空邻居
+
+            if(var.type == XOR) is_xor = 1;
+
+            // 只收集XOR邻居
+            for(int fanin_lit : var.fanin_lits) {
+                Variable &fanin_var = VAR(lit2pvar(fanin_lit));
+                if(fanin_var.type == XOR) {
+                    var.neighbors.push(lit2pvar(fanin_lit));
+                    is_xor++;
+                }
+            }
+
+            for(VRef fanout_vref : var.fanout_vars) {
+                Variable &fanout_var = VAR(fanout_vref);
+                if(fanout_var.type == XOR) {
+                    var.neighbors.push(fanout_vref);
+                    is_xor++;
+                }
+            }
+
+            // 去重
+            var.neighbors.unique();
+
+            var.xor_edges = is_xor;
+
+            _all++;
+            if(is_xor) _xors++;
         }
-        for(VRef fanout_vref : var.fanout_vars) {
-          Variable &fanout_var = VAR(fanout_vref);
-          if(fanout_var.type == XOR) {
-            var.neighbors.push(fanout_vref);
-            is_xor++;
-          }
+    }
+    else if (using_gate_aware) {
+        // 非算术电路模式：收集所有类型邻居
+        printf("c Gate-aware mode: collecting all gate type neighbors\n");
+
+        for(int i=num_inputs+1; i<=num_vars; i++) {
+            Variable &var = VAR(i);
+            if(var.is_delete) continue;
+
+            int is_xor = 0;
+            var.neighbors.clear();  // 清空邻居
+
+            if(var.type == XOR) is_xor = 1;
+
+            // 收集所有类型的邻居
+            for(int fanin_lit : var.fanin_lits) {
+                Variable &fanin_var = VAR(lit2pvar(fanin_lit));
+                var.neighbors.push(lit2pvar(fanin_lit));
+                if(fanin_var.type == XOR) {
+                    is_xor++;
+                }
+            }
+
+            for(VRef fanout_vref : var.fanout_vars) {
+                Variable &fanout_var = VAR(fanout_vref);
+                var.neighbors.push(fanout_vref);
+                if(fanout_var.type == XOR) {
+                    is_xor++;
+                }
+            }
+
+            // 去重
+            var.neighbors.unique();
+
+            var.xor_edges = is_xor;
+
+            _all++;
+            if(is_xor) _xors++;
         }
 
-        var.xor_edges = is_xor;
+        // 初始化门类型感知系统
+        init_gate_aware_system();
+    }
 
-        _all++;
-        if(is_xor) _xors++;
-      }
+    printf("c xor edge vars: %.2f ( %d / %d )\n", double(_xors) / _all, _xors, _all);
 
-      printf("c xor edge vars: %.2f ( %d / %d )\n", double(_xors) / _all, _xors, _all);
     for (int var : variables) {
         heap.insert(var);
     }
@@ -62,17 +122,17 @@ void CSat::switchVsidsMode() {
   while(!heap.empty()) heap.pop();
 
   for (int i = 1; i <= num_vars; i++) {
-		if(VAR(i).is_delete) continue;
-		heap.insert(i);
-	}
+        if(VAR(i).is_delete) continue;
+        heap.insert(i);
+    }
 
 }
 
 void CSat::switchJfontierMode() {
   branchMode = BranchMode::JFRONTIER;
   for (int i = 1; i <= num_vars; i++) {
-		if(VAR(i).is_delete) continue;
-		injheap[i] = 0;
+        if(VAR(i).is_delete) continue;
+        injheap[i] = 0;
     Variable &v = VAR(i);
     double mx_act = 0;
     for(int fanin_lit : v.fanin_lits) {
@@ -81,7 +141,7 @@ void CSat::switchJfontierMode() {
       }
     }
     gate_activity[i] = mx_act;
-	}
+    }
   while(!jheap.empty()) jheap.pop();
 
   for(int i=0; i<trail.size(); i++) {
@@ -202,7 +262,7 @@ int CSat::branchVsidsMode() {
       }
 
     pos_in_trail.push(trail.size());
-    
+
     int phase = 1; // need updated
     if(saved[next]) phase = (saved[next] > 0);
     // if(simu_prop[next] > 0.5) phase = 0;

@@ -1,6 +1,10 @@
 #include <cassert>
+#include <cmath>
 
 #include "solver.h"
+
+
+// ==================== 原有的jheap.cpp函数 ====================
 
 void CSat::bump_var(int var, double coeff) {
 
@@ -13,7 +17,6 @@ void CSat::bump_var(int var, double coeff) {
     }
 
     if(branchMode == BranchMode::JFRONTIER) {
-    // if(value[var * 2] == 0) {
         Variable &variable = VAR(var);
         for(VRef fanout_vref : variable.fanout_vars) {
             if (gate_activity[fanout_vref] < var_activity[var]) {
@@ -21,7 +24,6 @@ void CSat::bump_var(int var, double coeff) {
                 if(injheap[fanout_vref]) jheap.update(fanout_vref);
             }
         }
-    // }
     } else if(branchMode == BranchMode::VSIDS) {
         if (heap.inHeap(var)) heap.update(var);
     }
@@ -31,11 +33,9 @@ void CSat::heap_insert(int gate_id) {
     assert(!injheap[gate_id]);
     injheap[gate_id] = 1;
     jheap.insert(gate_id);
-    // printf(" insert gate %d (%d) to J-heap %d\n", gate_id, var.out, jheap.pos[gate_id]);
 }
 
 void CSat::heap_remove(int gate_id) {
-    // printf(" remove %d (%d) from J-heap %d\n", gate_id, var.out, jheap.pos[gate_id]);
     assert(injheap[gate_id]);
     injheap[gate_id] = 0;
     if (jheap.top() == gate_id) {
@@ -65,7 +65,7 @@ bool CSat::is_jnode(int gate_id) {
             if(value[cls[i]] == 1) { has_pos_lit = true; break; }
         }
         if(!has_pos_lit) {
-            return true;   
+            return true;
         }
     }
     return false;

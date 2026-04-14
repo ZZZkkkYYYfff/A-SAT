@@ -1,0 +1,73 @@
+@"
+# 编译输出目录
+build/
+cmake-build-*/
+out/
+
+# 可执行文件与动态库
+*.exe
+*.dll
+*.so
+*.dylib
+*.out
+*.app
+
+# CMake 生成文件
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Makefile
+*.cmake
+!CMakeLists.txt
+
+# 对象文件与静态库
+*.o
+*.obj
+*.a
+*.lib
+*.lo
+*.la
+
+# Visual Studio 工程文件
+.vs/
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.sln
+*.suo
+*.user
+*.opendb
+*.db
+
+# VS Code 配置
+.vscode/
+
+# CLion / IDEA 配置
+.idea/
+
+# 临时文件与备份
+*~
+*.swp
+*.bak
+*.tmp
+*.temp
+
+# 操作系统生成文件
+.DS_Store
+Thumbs.db
+
+# 日志文件
+*.log
+
+# 测试输出
+*.result
+*.sat
+# 原始 AIGER 文件不提交
+*.aiger
+*.aig.gz
+*.aag.gz
+*.zip
+*.tar.gz
+
+"@ | Out-File -FilePath .gitignore -Encoding utf8
